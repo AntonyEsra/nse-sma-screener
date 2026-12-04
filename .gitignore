@@ -1,0 +1,9 @@
+.nse-public-cache/
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+.kite-session*
+*.csv
+*.zip
+.DS_Store
