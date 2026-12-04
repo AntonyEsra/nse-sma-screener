@@ -2,6 +2,16 @@
 
 A Python dashboard that screens NIFTY 100 stocks for 6-session and 30-session simple moving-average crossovers. Inspired by [Zerodha Varsity’s semi-automated screener walkthrough](https://www.youtube.com/watch?v=V9Ra8klDzrM), but this version uses publicly downloadable NSE end-of-day files rather than a broker API. No broker login, API key, paid feed, or order placement.
 
+## Browser demo and strategy research
+
+[Open the browser demo](https://antonyesra.github.io/nse-sma-screener/) to explore the
+paper rules and transaction-cost sensitivity with **synthetic prices only**.
+The live website is a static walkthrough, not a live market-data or execution service.
+
+The [Strategy Lab source](strategy_lab/) runs the same paper rules on the locally
+downloaded prices, comparing a market-breadth-plus-breakout rule with a 6/30 trend
+baseline and equal-weight buy-and-hold. It writes a report and a review-trigger journal.
+
 ## Run it on your Mac
 
 Requires Python 3.10+ and curl. No third-party Python packages.

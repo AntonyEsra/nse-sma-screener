@@ -7,3 +7,6 @@ __pycache__/
 *.csv
 *.zip
 .DS_Store
+
+/strategy_lab/NSE Strategy Lab Report.html
+/strategy_lab/paper_trigger_history.csv
