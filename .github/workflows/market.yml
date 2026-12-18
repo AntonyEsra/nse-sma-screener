@@ -1,0 +1,38 @@
+name: Market close
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 13,16,23 * * *'
+  push:
+    branches: [main]
+    paths: ['market.py', 'test_market.py', '.github/workflows/market.yml']
+permissions:
+  contents: write
+concurrency:
+  group: market
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy==2.2.6
+      - run: python -m unittest test_market
+      - uses: actions/cache@v4
+        with:
+          path: .reports
+          key: nse-v1-${{ github.run_id }}
+          restore-keys: nse-v1-
+      - run: python market.py
+      - name: Publish validated snapshot
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f docs/market.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Refresh NSE close"
+          git push origin HEAD:main
