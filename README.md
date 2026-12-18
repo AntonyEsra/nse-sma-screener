@@ -1,17 +1,18 @@
-# NIFTY 100 SMA Screener
+# Range · NSE close screener
 
-A Python dashboard that screens NIFTY 100 stocks for 6-session and 30-session simple moving-average crossovers. Inspired by [Zerodha Varsity’s semi-automated screener walkthrough](https://www.youtube.com/watch?v=V9Ra8klDzrM), but this version uses publicly downloadable NSE end-of-day files rather than a broker API. No broker login, API key, paid feed, or order placement.
+[Dashboard](https://antonyesra.github.io/nse-sma-screener/) · [Refresh history](https://github.com/AntonyEsra/nse-sma-screener/actions/workflows/market.yml) · [Synthetic demo](https://antonyesra.github.io/nse-sma-screener/demo.html)
 
-## Browser demo and strategy research
+Market-wide cloud version in market.py. NSE EQ, BE, BZ, SM, ST and SZ with INE identifiers. Plans only for liquid EQ. Paper research, unadjusted closes, no broker or live feed. See dashboard for assumptions. Archived [Twitter scanner discussions](https://buzzchronicles.com/b/screener/) inspired the breakout and volume filters. No historical edge established.
 
-[Open the browser demo](https://antonyesra.github.io/nse-sma-screener/) to explore the
-paper rules and transaction-cost sensitivity with **synthetic prices only**.
-The live website is a static walkthrough, not a live market-data or execution service.
+Actions attempts at 18:47, 21:47 and 04:47 IST. Requires Actions enabled and write access for GITHUB_TOKEN. Pages should serve main /docs. The dashboard also checks the raw main snapshot because bot commits may skip Pages builds. Run Market close manually after setup. Failed builds retain the previous snapshot. A 404 is treated as an absent session, so verify session dates against the exchange, especially around holidays. Stale data disables plans after 16:00 IST on weekdays. Check exchange data usage permissions before redistributing.
 
-The [Strategy Lab source](strategy_lab/) runs the same paper rules on the locally
-downloaded prices, comparing a market-breadth-plus-breakout rule with a 6/30 trend
-baseline and equal-weight buy-and-hold. It writes a report and a review-trigger journal.
+Local cloud-version check with Python 3.12, curl and numpy 2.2.6
 
+    python -m unittest test_market
+    python market.py
+    python -m http.server 8000 --directory docs --bind 127.0.0.1
+
+## Original local NIFTY 100 project
 ## Run it on your Mac
 
 Requires Python 3.10+ and curl. No third-party Python packages.
@@ -44,3 +45,4 @@ If direct downloads are blocked, save official daily ZIPs with original filename
 Run the offline unit tests with **python3 -m unittest -v**. Tests cover crossover direction, timing, invalid and duplicate candles, public ZIP parsing and chart links.
 
 **Limits:** End-of-day, not live. Raw closes are not adjusted for splits or bonuses. The constituent list reflects current membership, so this is not a historical index backtest. The project is for education and research, not investment advice, an order tool, or evidence of profitability. NSE data remains subject to its provider terms.
+

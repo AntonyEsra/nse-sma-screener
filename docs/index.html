@@ -1,22 +1,71 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NSE Strategy Lab</title><style>
-body{font:16px system-ui;background:#101926;color:#edf3fb;margin:0} main{max-width:930px;margin:auto;padding:30px 20px}
-section,header{background:#172538;padding:24px;border:1px solid #34506c;border-radius:14px;margin:15px 0}h1{font-size:clamp(2rem,5vw,3rem);margin:.35rem 0}p,li{color:#bacce0;line-height:1.5}
-small{color:#79d9cd;font-weight:bold;letter-spacing:.09em} table{width:100%;border-collapse:collapse} td,th{border-bottom:1px solid #354b63;padding:7px;text-align:left} td:nth-child(n+3){text-align:right}th:nth-child(n+3){text-align:right} .warn{color:#ffdb91}
-a{color:#83dce9}select{font:inherit;margin-left:12px;padding:6px;border-radius:6px} @media(max-width:550px){section,header{padding:15px}td,th{font-size:12px;padding:4px}}</style><main><header><small>STRATEGY LAB / SYNTHETIC BROWSER DEMO</small><h1>NSE Strategy Lab</h1><strong class="warn">Synthetic example — not real market data or a trading recommendation.</strong>
-<p>24/24 complete symbols across 100 sessions, 2025-01-02 through 2025-05-21. Synthetic prices only. No actual stocks, prices or performance results.</p></header><section aria-label="Demo controls"><h2>Try the cost scenarios</h2><label for="cost">Assumed cost per side</label>
-<select id="cost"><option value="all">All scenarios</option><option value="10 bp">10 bp</option><option value="25 bp">25 bp</option><option value="50 bp">50 bp</option></select>
-<p><a href="https://github.com/AntonyEsra/nse-sma-screener">View the Python source and local setup</a></p></section>
-<section><h2>What triggers a review?</h2><ul><li>Entry: close above the prior 20-session high and its 30-session average; at least 55% of tracked stocks above their own 30-session averages.</li>
-<li>Exit: close below the prior 10-session low, 8% below its peak close, or market breadth below 45%. Gaps of 18% or more in the last 30 closes flag a possible data or corporate-action issue.</li>
-<li>At most five simulated positions, no leverage or shorting. Review alerts don't send orders.</li></ul>
-<p>Latest breadth: 100%. Recent abnormal gaps to check: None on the chosen threshold.</p><ul><li>No entry/exit changes in the last completed session.</li></ul></section>
-<section><h2>Earlier chronological slice</h2><p>2025-02-14 to 2025-04-30. 1/17 completed entry examples rose over the five closes after the modeled entry. Outcomes can overlap.</p><table><thead><tr><th>One-way cost</th><th>Strategy</th><th>Net return</th><th>Max drawdown</th></tr></thead><tbody><tr><td>10 bp</td><td>Breadth + breakout</td><td>-5.37%</td><td>7.50%</td></tr><tr><td>10 bp</td><td>6/30 trend baseline</td><td>-5.04%</td><td>11.24%</td></tr><tr><td>10 bp</td><td>Equal-weight buy-and-hold</td><td>+6.13%</td><td>4.80%</td></tr><tr><td>25 bp</td><td>Breadth + breakout</td><td>-6.21%</td><td>7.94%</td></tr><tr><td>25 bp</td><td>6/30 trend baseline</td><td>-9.04%</td><td>13.09%</td></tr><tr><td>25 bp</td><td>Equal-weight buy-and-hold</td><td>+5.97%</td><td>4.80%</td></tr><tr><td>50 bp</td><td>Breadth + breakout</td><td>-7.59%</td><td>8.68%</td></tr><tr><td>50 bp</td><td>6/30 trend baseline</td><td>-15.35%</td><td>16.28%</td></tr><tr><td>50 bp</td><td>Equal-weight buy-and-hold</td><td>+5.70%</td><td>4.80%</td></tr></tbody></table></section><section><h2>Most recent 15-session evaluation</h2><p>2025-05-02 to 2025-05-21. 3/5 completed entry examples rose over the five closes after the modeled entry. Outcomes can overlap.</p><table><thead><tr><th>One-way cost</th><th>Strategy</th><th>Net return</th><th>Max drawdown</th></tr></thead><tbody><tr><td>10 bp</td><td>Breadth + breakout</td><td>+5.30%</td><td>0.61%</td></tr><tr><td>10 bp</td><td>6/30 trend baseline</td><td>+4.10%</td><td>0.10%</td></tr><tr><td>10 bp</td><td>Equal-weight buy-and-hold</td><td>+4.60%</td><td>0.10%</td></tr><tr><td>25 bp</td><td>Breadth + breakout</td><td>+5.14%</td><td>0.61%</td></tr><tr><td>25 bp</td><td>6/30 trend baseline</td><td>+2.82%</td><td>0.40%</td></tr><tr><td>25 bp</td><td>Equal-weight buy-and-hold</td><td>+4.44%</td><td>0.25%</td></tr><tr><td>50 bp</td><td>Breadth + breakout</td><td>+4.87%</td><td>0.62%</td></tr><tr><td>50 bp</td><td>6/30 trend baseline</td><td>+0.73%</td><td>1.20%</td></tr><tr><td>50 bp</td><td>Equal-weight buy-and-hold</td><td>+4.18%</td><td>0.50%</td></tr></tbody></table></section>
-<section><h2>How to interpret this comparison</h2><p>It’s a short chronological pilot, not evidence of a predictive edge. Current constituents and complete-history filtering can bias results. When run on raw NSE closes, prices can jump on splits, dividends and other corporate actions. Buy-and-hold uses the same complete stocks, not the official index. Trades are simulated at the next close with the indicated cost, without an intraday execution or tax model. The two slices start flat; there is no optimization on the recent slice.</p></section>
-</main></html><script>
-const cost = document.querySelector('#cost');
-cost.addEventListener('change', () => {
- for (const row of document.querySelectorAll('tbody tr')) {
-  row.hidden = cost.value !== 'all' && row.cells[0].textContent !== cost.value;
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Range • NSE market scan</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f5;color:#142f37;font:15px/1.55 system-ui}main,header>div{max-width:1220px;margin:auto;padding:26px 4%}header{background:#102f37;color:white}nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{justify-content:space-between}nav b{letter-spacing:3px;color:#8debd1}a{color:inherit}h1{font-size:clamp(30px,5vw,48px);letter-spacing:-1.7px;margin:28px 0 0}p{margin:6px 0 14px}header p{color:#c3dadc}button,input,select{font:inherit;border:1px solid #bccdcc;background:white;padding:9px 14px;border-radius:8px;color:inherit;max-width:100%}button{cursor:pointer}button.active{background:#087461;color:white;border-color:#087461}#status{padding:12px 16px;background:#fff0d2;border-radius:8px;margin-bottom:18px}#status.good{background:#d6f4e8}section,details{background:white;border:1px solid #dae4e3;border-radius:12px;margin:18px 0;overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;font-size:14px}td,th{padding:14px 12px;border-bottom:1px solid #e9eeee}th{font-weight:500;color:#486069;background:#f9fbfb}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:white}td:first-child,td:nth-child(7){font-weight:700;color:#076452}small{display:block;color:#637882;font-weight:400}details{padding:16px}summary{cursor:pointer;font-weight:bold}#count{margin-top:16px}input{width:165px}footer{font-size:13px;color:#50676c}
+</style>
+<header><div><nav><b>◢ RANGE / NSE</b><a href="demo.html">Synthetic strategy lab ↗</a></nav>
+<h1>Next-session watchlist</h1><p>Indian cash equities · Completed sessions only · Paper research</p></div></header>
+<main><div id="status" role="status">Checking the latest published close…</div>
+<div class="line"><button id="swing" class="active">Swing · 10 sessions</button><button id="day">Intraday plan</button><button id="all">All shares</button></div>
+<p id="hint"></p>
+<div class="line"><input id="query" placeholder="Find symbol" aria-label="Symbol"><select id="board" aria-label="Segment"><option value="">All segments</option><option>EQ</option><option>SME</option><option>BE / BZ</option></select><select id="filter" aria-label="Setup"><option value="">All setups</option><option>Breakout</option><option>Narrow 7</option><option>New cross</option><option>Volume ≥ 1.5×</option></select><select id="minimum" aria-label="Minimum reward per risk"><option value="0">Any reward</option><option value="1">≥ 1R</option><option value="1.5">≥ 1.5R</option></select><button id="reload">Refresh</button></div>
+<div id="count"></div><section><table><thead id="head"></thead><tbody id="body"></tbody></table></section>
+<div class="line"><button id="prev">← Previous</button><span id="page"></span><button id="next">Next →</button></div>
+<details open><summary>Reading the levels</summary>
+<p>Prices in ₹. Watch for a move above the trigger. Skip gaps through it. Check live spreads, volume, price bands and trading eligibility independently. Intraday plans expire at the close. No live candles or order placement.</p>
+<p>1:1.5 means ₹1 at risk for ₹1.50 potential reward, allowing 0.20% of entry for total costs. Actual fills, taxes and gaps can change both. Levels are theoretical and rounded to paise.</p>
+<p>Simulation shows target first / stop first / neither, in percent. 2,000 paths start at assumed entry. Daily ranges are sampled from 45 sessions, with a stop counted first on ambiguous bars. Intraday uses full open-to-close sessions as a proxy and may overstate remaining range. These frequencies are not win forecasts.</p></details>
+<details><summary>Coverage and rules</summary><p>NSE final CM reports · INE identifiers in EQ, BE, BZ, SM, ST and SZ. No BSE-only stocks. Missing or untraded names may be absent. SME and restricted series are review-only. Unadjusted prices can distort signals around corporate actions.</p>
+<p>Plans require 45 valid bars, median 20-session close × volume of ₹1 crore or more, and close above SMA 6 above SMA 30. Breakout means close above the prior 20 highs. Narrow 7 means the smallest daily range in seven sessions. Relative volume compares with the prior 20 sessions.</p>
+<p>Trigger = 1-day or 5-day high plus 5% of 14-day mean true range (ATR). Stop distance uses the larger of distance to range low and 0.45 ATR intraday or 1.2 ATR swing. Target adds twice the range capped at 1.1 or 4 ATR respectively. Sorted by potential reward per unit of risk. No performance validation implied.</p><p id="dates"></p></details>
+<footer><a href="https://github.com/AntonyEsra/nse-sma-screener/actions">Update history</a> · <a href="https://www.nseindia.com/all-reports">NSE reports</a> · Check the session date before use.</footer></main>
+<script>
+const el=id=>document.getElementById(id), modes=['swing','day','all']
+let rows=[],mode='swing',page=0
+function line(id,values,tag='td'){
+ let tr=el(id).insertRow()
+ for(let v of values){let cell=document.createElement(tag),[a,b]=String(v??'—').split('|');cell.textContent=a;if(b){let sub=document.createElement('small');sub.textContent=b;cell.append(sub)}tr.append(cell)}
+}
+function draw(reset=true){
+ if(reset)page=0
+ let all=mode==='all',filter=el('filter').value,board=el('board').value
+ el('minimum').disabled=all
+ modes.forEach(m=>el(m).classList.toggle('active',m===mode))
+ el('hint').textContent=all?'Includes review-only shares. Open a plan tab for eligible EQ stocks.':(mode==='day'?'One-session range • Confirm with live prices after the open.':'Five-session breakout levels • Review over ten sessions.')+' Long setups only.'
+ let list=rows.filter(r=>(all||r[mode]?.rr>=+el('minimum').value)&&r.s.includes(el('query').value.trim().toUpperCase())&&(!board||(board==='SME'?r.board.startsWith('S'):board.includes(r.board)))&&(!filter||[r.setup,r.trend].includes(filter)||filter.startsWith('Volume')&&r.rv>=1.5))
+ if(!all)list.sort((a,b)=>b[mode].rr-a[mode].rr||b.rv-a.rv)
+ el('count').textContent=list.length+' matches · '+rows.length+' shares in report'+(!list.length&&rows.length?' · Try All shares or clear filters.':'')
+ el('head').replaceChildren();el('body').replaceChildren()
+ line('head',['Share','Close','Rel. vol.',...(all?['Trend','ATR','Review']:['Trigger','Stop','Target','Risk : reward','Target / stop / open %'])],'th')
+ for(let r of list.slice(page*40,page*40+40)){
+ let p=r[mode]
+ line('body',[r.s+'|'+r.board+' · '+(r.setup||'Review'),r.close,r.rv==null?'—':r.rv+'×',...(all?[r.trend,r.atr,r.reason||(!r.day&&!r.swing?'No feasible levels':'Plan available')]:[p.entry,p.stop,p.target,'1 : '+p.rr,p.mc.join(' / ')])])
  }
-});
-</script>
+ el('page').textContent=(page+1)+' / '+Math.max(1,Math.ceil(list.length/40))
+ el('prev').disabled=!page;el('next').disabled=(page+1)*40>=list.length
+}
+modes.forEach(m=>el(m).onclick=()=>{mode=m;draw()})
+for(let m of ['query','board','filter','minimum'])el(m).oninput=()=>draw()
+el('prev').onclick=()=>{page--;draw(false)};el('next').onclick=()=>{page++;draw(false)}
+el('reload').onclick=()=>location.reload()
+async function start(){
+ draw()
+ let data=(await Promise.all(['market.json','https://raw.githubusercontent.com/AntonyEsra/nse-sma-screener/main/docs/market.json'].map(async url=>{
+ try{let d=await (await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000)})).json();if(d.rows.length&&d.date===d.sessions[0])return d}catch{}
+ }))).filter(Boolean).sort((a,b)=>b.date.localeCompare(a.date))[0]
+ let status=el('status')
+ if(!data){status.textContent='No verified report available. Check update history below. No sample prices shown.';return}
+ let now=new Date(Date.now()+19800000), expected=new Date(now)
+ if(now.getUTCHours()<16)expected.setUTCDate(expected.getUTCDate()-1)
+ while([0,6].includes(expected.getUTCDay()))expected.setUTCDate(expected.getUTCDate()-1)
+ let old=data.date<expected.toISOString().slice(0,10)
+ status.textContent='NSE close · '+data.date+(old?' · Possibly stale or exchange holiday. Plans hidden until updated.':' · End-of-day data only')
+ if(!old)status.className='good'
+ rows=data.rows
+ if(old){mode='all';for(let r of rows){delete r.day;delete r.swing;r.reason='Historical only'}}
+ el('dates').textContent='Sessions used · '+data.sessions.join(', ')
+ draw()
+}
+start()
+</script></html>
