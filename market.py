@@ -45,21 +45,38 @@ def fetch(day):
     if file.exists():
         try:
             return parse(file.read_bytes(), day)
-        except (ValueError,zipfile.BadZipFile):
+        except (ValueError, zipfile.BadZipFile):
             file.unlink()
-    for attempt in range(3):
-        time.sleep(0.45 + attempt * 2)
-        try:
-            blob = download(CANDLE_URL.format(ymd=day.strftime('%Y%m%d')))
-            rows = parse(blob, day)
-            file.write_bytes(blob)
-            return rows
-        except (OSError,ValueError,zipfile.BadZipFile) as ex:
-            if isinstance(ex, FetchError) and ex.status == 404:
-                return None
-            if attempt == 2:
-                raise
 
+    # The archive can return a successful HTTP response with no usable ZIP.
+    # Retry it, but never substitute an older close for an unverified session.
+    url = CANDLE_URL.format(ymd=day.strftime('%Y%m%d'))
+    backoff = (0.45, 2.5, 5.0, 10.0)
+    last_error = None
+    invalid_report = False
+    for delay in backoff:
+        time.sleep(delay)
+        try:
+            blob = download(url)
+        except FetchError as exc:
+            if exc.status == 404 and not invalid_report:
+                return None
+            last_error = exc
+            continue
+        try:
+            rows = parse(blob, day)
+        except (ValueError, zipfile.BadZipFile) as exc:
+            invalid_report = True
+            last_error = exc
+            continue
+        file.write_bytes(blob)
+        return rows
+
+    reason = f'{type(last_error).__name__}: {last_error}'
+    raise RuntimeError(
+        f'NSE report for {day} could not be validated after {len(backoff)} attempts '
+        f'({reason}); retained the last published snapshot.'
+    ) from last_error
 
 def simulate(bars, seed, days, entry, stop, target):
     # Resample whole OHLC sessions relative to the previous close.
