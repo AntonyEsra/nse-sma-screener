@@ -1,0 +1,2 @@
+certifi==2026.11.20
+websockets==17.4

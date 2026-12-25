@@ -10,3 +10,11 @@ __pycache__/
 
 /strategy_lab/NSE Strategy Lab Report.html
 /strategy_lab/paper_trigger_history.csv
+
+.paper/
+*.sqlite*
+*.log
+*.token
+*.pem
+*.key
+paper.local.json

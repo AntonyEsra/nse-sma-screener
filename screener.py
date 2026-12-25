@@ -35,14 +35,16 @@ def normalize(candles, through=None):
             days[d] = c
     return sorted(days.items())
 
-def calculate(candles):
+def calculate(candles, fast_window=6, slow_window=30):
+    if not 0 < fast_window < slow_window:
+        raise ValueError("Require 0 < fast < slow")
     points, events = [], []
     prefix = [0.0]
     prev = None
     for i, (day, close) in enumerate(candles, 1):
         prefix.append(prefix[-1] + close)
-        fast = (prefix[i]-prefix[i-6])/6 if i>=6 else None
-        slow = (prefix[i]-prefix[i-30])/30 if i>=30 else None
+        fast = (prefix[i]-prefix[i-fast_window])/fast_window if i>=fast_window else None
+        slow = (prefix[i]-prefix[i-slow_window])/slow_window if i>=slow_window else None
         points.append((day, close, fast, slow))
         if slow is None:
             continue

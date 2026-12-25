@@ -12,6 +12,10 @@ Local cloud-version check with Python 3.12, curl and numpy 2.2.6
     python market.py
     python -m http.server 8000 --directory docs --bind 127.0.0.1
 
+## Private paper trading workspace
+
+[Setup, controls and limitations](paper/README.md) · [Opening range breakout study](paper/ORB.md). The local paper worker uses a separate ledger and dashboard. It remains idle without an explicitly approved configuration. It has no live order route. Never publish your local state directory.
+
 ## Original local NIFTY 100 project
 ## Run it on your Mac
 
@@ -45,4 +49,3 @@ If direct downloads are blocked, save official daily ZIPs with original filename
 Run the offline unit tests with **python3 -m unittest -v**. Tests cover crossover direction, timing, invalid and duplicate candles, public ZIP parsing and chart links.
 
 **Limits:** End-of-day, not live. Raw closes are not adjusted for splits or bonuses. The constituent list reflects current membership, so this is not a historical index backtest. The project is for education and research, not investment advice, an order tool, or evidence of profitability. NSE data remains subject to its provider terms.
-
