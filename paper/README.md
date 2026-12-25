@@ -4,13 +4,15 @@ This is a single-user local paper simulation for macOS. The public screener and 
 
 For five-minute opening range research, use the [ORB guide](ORB.md) and the init-orb command. The daily crossover profile below is a separate option.
 
+See the [relative volume study](VOLUME.md) for the optional volume-confirmed paper profile and historical comparisons.
+
 ## Start and stop
 
 Use Python 3.13 on macOS. From the checkout root, run the following once on a new installation. The installer also handles a missing virtual environment.
 
     python3 -m venv .venv
     .venv/bin/python -m pip install -r paper/requirements.txt
-    .venv/bin/python -m unittest -v test_screener test_paper test_orb
+    .venv/bin/python -m unittest -v test_screener test_paper test_orb test_volume
     .venv/bin/python -m paper.launch install
     .venv/bin/python -m paper status
 

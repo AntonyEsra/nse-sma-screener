@@ -14,7 +14,7 @@ Local cloud-version check with Python 3.12, curl and numpy 2.2.6
 
 ## Private paper trading workspace
 
-[Setup, controls and limitations](paper/README.md) · [Opening range breakout study](paper/ORB.md). The local paper worker uses a separate ledger and dashboard. It remains idle without an explicitly approved configuration. It has no live order route. Never publish your local state directory.
+[Setup, controls and limitations](paper/README.md) · [Opening range breakout study](paper/ORB.md) · [Relative volume tests](paper/VOLUME.md). The local paper worker uses a separate ledger and dashboard. It remains idle without an explicitly approved configuration. It has no live order route. Never publish your local state directory.
 
 ## Original local NIFTY 100 project
 ## Run it on your Mac

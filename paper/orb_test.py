@@ -21,13 +21,18 @@ def costs(case):
     return dict(fee_bps=f, fixed_fee_paise=0, half_spread_bps=h, slippage_bps=s)
 
 
-def read_csv(path, symbol):
-    sessions = defaultdict(dict)
+def read_csv(path, symbol, *, with_volumes=False):
+    sessions, volumes = defaultdict(dict), defaultdict(dict)
     bad, off = set(), 0
     with path.open(encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
-            require(row["symbol"] == symbol, "symbol mismatch")
-            dt = datetime.fromisoformat(row["datetime"])
+            if with_volumes and "symbol" not in row:
+                require(symbol == "NSE:" + path.stem, "file name must match symbol")
+            else:
+                require(row["symbol"] == symbol, "symbol mismatch")
+            timestamp = row.get("datetime", row.get("date") if with_volumes else None)
+            require(timestamp is not None, "missing candle time")
+            dt = datetime.fromisoformat(timestamp)
             dt = dt.astimezone(IST) if dt.tzinfo else dt.replace(tzinfo=IST)
             day, m = str(dt.date()), minute(dt)
             if not OPEN <= m < 930:
@@ -40,15 +45,19 @@ def read_csv(path, symbol):
                         "bad OHLCV")
                 require(m % 5 == dt.second == dt.microsecond == 0 and m not in sessions[day], "bad time")
                 sessions[day][m] = (o, h, l, close)
+                volumes[day][m] = v
             except (ValueError, TypeError, OverflowError):
                 bad.add(day)
     for d, bars in sessions.items():
         if sorted(bars) != list(range(OPEN, 930, 5)):
             bad.add(d)
-    return {d: sessions[d] for d in sorted(sessions) if d not in bad}, sorted(bad), off
+    clean = {d: sessions[d] for d in sorted(sessions) if d not in bad}
+    if with_volumes:
+        return clean, sorted(bad), off, {d: volumes[d] for d in clean}
+    return clean, sorted(bad), off
 
 
-def trade(bars, c):
+def trade(bars, c, *, target_pct=150):
     sig = breakout(bars)
     if not sig:
         return None
@@ -56,6 +65,11 @@ def trade(bars, c):
     side = sig["side"]
     pos = position(sig, bars[start][0], 1, c)
     entry = pos["entry"]
+    require(target_pct in (10, 15, 25, 50, 75, 100, 150), "invalid research target")
+    if target_pct != 150:
+        # Research-only targets. Round the trigger outward to the next paise.
+        offset = ((sig["hi"] - sig["lo"]) * target_pct + 99) // 100
+        pos["target2"] = 2 * (entry + side * offset)
     reason, ambiguous = None, False
     for t in range(start, FLAT + 1, 5):
         o, h, low, close = bars[t]

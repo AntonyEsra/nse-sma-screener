@@ -13,7 +13,9 @@ max_shares daily_loss_paise fee_bps fixed_fee_paise half_spread_bps slippage_bps
 
 
 def validate_orb(c):
-    require(set(c) == FIELDS and c["mode"] == "paper" and c["strategy"] == "orb", "invalid ORB fields")
+    from .volume import LOOKBACK, PROFILE
+    require(set(c) == FIELDS and c["mode"] == "paper" and c["strategy"] in ("orb", PROFILE),
+            "invalid ORB fields")
     require(c["broker"] in ("upstox", "indmoney"), "broker missing")
     pattern = r"NSE_EQ\|IN[A-Z0-9]{10}" if c["broker"] == "upstox" else r"NSE_[1-9]\d{0,9}"
     keys = c["instruments"]
@@ -21,6 +23,8 @@ def validate_orb(c):
             "one verified cash equity required")
     dates = c["sessions"]
     require(type(dates) is list and dates and sorted(set(dates)) == dates, "session dates missing")
+    if c["strategy"] == PROFILE:
+        require(len(dates) > LOOKBACK, "include 20 prior regular sessions")
     for d in dates:
         parse_day(d)
     for field in FIELDS - {"mode", "strategy", "broker", "instruments", "sessions"}:

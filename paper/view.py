@@ -43,7 +43,52 @@ def orb_report(r):
     Costs are illustrative. No operating capital or sizing is inferred.</p></section>"""
 
 
-def render(data, audit, report=None):
+def research_panel(report):
+    """The panel can only describe simulations. It has no trading action."""
+    if not report:
+        return ""
+    names = [("original", "Original breakout"),
+             ("breakout_volume", "Breakout volume only"),
+             ("volume_only", "Opening + breakout volume"),
+             ("volume_trend", "Volume + direction"),
+             ("payoff_room", "Payoff filter"),
+             ("small_target", "¼ range target"),
+             ("wide_small", "Wide range · 15% target"),
+             ("micro_target", "Wide range · 10% target")]
+    test = report["study"]["test"]
+    rules = test["methods"]
+
+    def fmt(number, percent=False):
+        if number is None:
+            return "—"
+        return f"{number:.2f}%" if percent else f"{number:+.2f}"
+
+    rows = []
+    for key, name in names:
+        r = rules[key]["base"]
+        rows.append([name, f'{r["wins"]} / {r["trades"]}', fmt(r["win_pct"], True),
+                     fmt(r["avg_win_bps"]), fmt(-r["avg_loss_bps"] if r["avg_loss_bps"] else None),
+                     fmt(r["mean_bps"]), fmt(rules[key]["stress"]["mean_bps"])])
+    stats = table(["Test", "Wins / trades", "Win rate", "Avg win", "Avg loss", "Mean net", "Stress net"],
+                  rows, "No eligible trades")
+    high = rules["micro_target"]["base"]
+    updated = rules["volume_trend"]["base"]
+    if not test["dates"]:
+        return "<section><h2>Volume study</h2><p>No evaluation dates supplied.</p></section>"
+    dates = escape(str(report["split"]))
+    end = escape(max(str(f["last"]) for f in report["files"].values()))
+    skip = report.get("excluded_dates")
+    period = f" · Excludes {escape(str(skip[0]))} to {escape(str(skip[1]))}" if skip else ""
+    color = "down" if (high["mean_bps"] or 0) < 0 else "up"
+    return f"""<section><h2>Volume study <small>Historical simulations · no trading approval</small></h2>
+    <p>{len(report['files'])} stocks · {test['dates']} dates · {dates} to {end}{period}</p>
+    <p><strong class="{color}">10% target · {fmt(high['win_pct'],True)} wins · {fmt(high['mean_bps'])} bp per trade</strong>
+    &nbsp; / &nbsp; Volume + direction · {fmt(updated['mean_bps'])} bp per trade</p>
+    {stats}<p>Returns in basis points per trade, after 7 bp per side. Stress assumes 14 bp per side.
+    Each stock is tested independently. Smaller targets use a fraction of the opening range.</p></section>"""
+
+
+def render(data, audit, report=None, volume_report=None):
     b = data["book"]
     nav = data["equity"]
     metrics = [("Paper equity", nav), ("Cash available", b["cash"]),
@@ -83,7 +128,7 @@ th,td{{padding:10px;border-bottom:1px solid #293b50}}code{{color:#d2e6ff}}.warn{
 </style><header><h1>Range / Paper desk</h1><span>Live orders disabled</span></header>
 <div class="bar"><strong id="state">{escape(data['status'])}</strong>
 <span>Worker heartbeat · {data['at'][:19].replace('T',' ')} IST</span></div>
-<div class="grid">{cards}</div><div class="split">{orb_report(report) or activity(audit)}
+<div class="grid">{cards}</div>{research_panel(volume_report)}<div class="split">{orb_report(report) or activity(audit)}
 <section><h2>Connections</h2>{brokers}<p>Telegram <em>{'Configured' if data['telegram'] else 'Off'}</em></p>
 <p>Alerts queued <em>{data['pending']}</em></p>
 <p>Emergency stop from the repository folder</p><code>.venv/bin/python -m paper kill</code></section></div>

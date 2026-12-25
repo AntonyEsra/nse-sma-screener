@@ -167,16 +167,17 @@ def intraday(c, token, day, completed_through):
         path = f"/v3/historical-candle/intraday/{quote(key, safe='')}/minutes/5"
         data = request("api.upstox.com", path, token)
         require(data["status"] == "success", "candles rejected")
-        rows = [(datetime.fromisoformat(b[0]), b[1:5]) for b in data["data"]["candles"]]
+        rows = [(datetime.fromisoformat(b[0]), b[1:6]) for b in data["data"]["candles"]]
     else:
         require(c["broker"] == "indmoney", "bad provider")
         params = {"scrip-codes":key, "start_time":millis(day) + OPEN * 60000,
                   "end_time":millis(day) + completed_through * 60000}
         data = request("api.indstocks.com", "/market/historical/5minute?" + urlencode(params), token)
         require(data["success"] is True, "candles rejected")
-        rows = [(datetime.fromtimestamp(b["ts"], IST), [b[k] for k in ("o","h","l","c")])
+        rows = [(datetime.fromtimestamp(b["ts"], IST), [b[k] for k in ("o","h","l","c")]+[b.get("v")])
                 for b in data["data"][key]["candles"]]
-    bars = {}
+    from .volume import PROFILE, quantity
+    bars, volumes = {}, {}
     for dt, values in rows:
         require(dt.tzinfo is not None, "missing offset")
         dt = dt.astimezone(IST)
@@ -184,11 +185,14 @@ def intraday(c, token, day, completed_through):
         if str(dt.date()) != day or not OPEN <= m < completed_through:
             continue
         require(m % 5 == dt.second == dt.microsecond == 0 and m not in bars, "invalid candle time")
-        o,h,l,close = map(paise, values)
+        o,h,l,close = map(paise, values[:4])
+        if c.get("strategy") == PROFILE:
+            require(len(values) == 5, "missing signal volume")
+            volumes[m] = quantity(values[4])
         require(l <= min(o,close) <= max(o,close) <= h, "bad candle")
         bars[m] = [o,h,l,close]
     require(sorted(bars) == list(range(OPEN, completed_through, 5)), "intraday history gap")
-    return bars
+    return (bars, volumes) if c.get("strategy") == PROFILE else bars
 
 
 def historical_five(broker, key, token, start, end):

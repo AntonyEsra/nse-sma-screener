@@ -13,7 +13,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from screener import IST
-from . import brokers, orb
+from . import brokers, orb, volume
 from .engine import Blocked, Ledger, equity, fingerprint, require, simulate, validate
 from .replay import decisions
 from .view import render
@@ -79,6 +79,10 @@ def approved():
 def check_session(c, at):
     day = str(at.date())
     require(day in c["sessions"] and clock(9, 15) <= at.time() < clock(15, 30), "Session closed")
+    if c.get("strategy") == volume.PROFILE:
+        i = c["sessions"].index(day)
+        require(i >= volume.LOOKBACK, "Volume warmup incomplete")
+        return day, c["sessions"][i-volume.LOOKBACK:i]
     if c.get("strategy") == "orb":
         return day, []
     i = c["sessions"].index(day)
@@ -89,11 +93,11 @@ def check_session(c, at):
 class Worker:
     def __init__(self, ledger):
         self.ledger = ledger
-        self.cache_key = self.feed = self.signals = self.bar_end = None
+        self.reference = self.cache_key = self.feed = self.signals = self.bar_end = None
 
     def disconnect(self):
         feed, self.feed = self.feed, None
-        self.cache_key = self.signals = self.bar_end = None
+        self.reference = self.cache_key = self.signals = self.bar_end = None
         if feed:
             try:
                 feed.close()
@@ -105,7 +109,8 @@ class Worker:
         c = approved()
         at = now()
         day, days = check_session(c, at)
-        is_orb = c.get("strategy") == "orb"
+        use_volume = c.get("strategy") == volume.PROFILE
+        is_orb = use_volume or c.get("strategy") == "orb"
         token = secret(c["broker"])
         key = (fingerprint(c), day, hashlib.sha256(token.encode()).digest())
         if key != self.cache_key:
@@ -123,8 +128,19 @@ class Worker:
                 return "Daily loss stop" if b["locked"] else "ORB finished for today"
             if not b["positions"] and end >= orb.CUTOFF:
                 return "Entry window closed"
+            # A new entry needs historical volume. An existing position never
+            # waits for a history refresh to evaluate its stop or time exit.
+            if use_volume and not b["positions"] and self.reference is None:
+                instrument = c["instruments"][0]
+                rows = brokers.historical_five(c["broker"], instrument, token, days[0], days[-1])
+                self.reference = volume.reference(days, rows)
             if end >= 575 and end != self.bar_end and not b["positions"]:
-                self.signals = orb.breakout(brokers.intraday(c, token, day, end))
+                prefix = brokers.intraday(c, token, day, end)
+                if use_volume:
+                    bars, volumes = prefix
+                    self.signals = volume.confirmed(bars, volumes, self.reference)
+                else:
+                    self.signals = orb.breakout(prefix)
                 self.bar_end = end
         if c["broker"] == "indmoney":
             if not self.feed:
@@ -180,7 +196,13 @@ def publish(ledger, status):
     write("health.json", data)
     audit = read("audit.json") if (HOME / "audit.json").exists() else None
     report = read("orb-report.json") if (HOME / "orb-report.json").exists() else None
-    write("dashboard.html", render(data, audit, report))
+    try:
+        extra = read("volume-report.json") if (HOME / "volume-report.json").exists() else None
+        html = render(data, audit, report, extra)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+        LOG.warning("Volume research panel unavailable")
+        html = render(data, audit, report)
+    write("dashboard.html", html)
 
 
 def run():
