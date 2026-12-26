@@ -198,9 +198,11 @@ def publish(ledger, status):
     report = read("orb-report.json") if (HOME / "orb-report.json").exists() else None
     try:
         extra = read("volume-report.json") if (HOME / "volume-report.json").exists() else None
-        html = render(data, audit, report, extra)
+        edge = read("edge-report.json") if (HOME / "edge-report.json").exists() else None
+        bench = read("benchmark-report.json") if (HOME / "benchmark-report.json").exists() else None
+        html = render(data, audit, report, extra, edge, bench)
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
-        LOG.warning("Volume research panel unavailable")
+        LOG.warning("Research panel unavailable")
         html = render(data, audit, report)
     write("dashboard.html", html)
 

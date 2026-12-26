@@ -88,7 +88,67 @@ def research_panel(report):
     Each stock is tested independently. Smaller targets use a fraction of the opening range.</p></section>"""
 
 
-def render(data, audit, report=None, volume_report=None):
+def benchmark_panel(report):
+    if not report:
+        return ""
+    sample = report["screened"]
+    rows = []
+    cases = [(sample["base"], "After screen"), (sample["stress"], "Doubled costs"),
+             (sample["delayed"], "5 minutes late")]
+    if "unrestricted" in report:
+        cases.insert(0, (report["unrestricted"]["base"], "Every stock independently"))
+    for b, label in cases:
+        if b["trades"]:
+            rows.append([label, b["wins"], b["trades"], f'{b["win_pct"]:.2f}%', f'{b["mean_bps"]:+.2f}'])
+    stats = table(["Simulated breakout", "Wins", "Trades", "Win rate", "Net bp per trade"], rows,
+                  "No simulated trades.")
+    interval = sample["interval"]
+    bounds = " to ".join(f"{x:+.2f}" for x in interval["mean_bps"]) if interval else "unavailable"
+    return f"""<section><h2>Breakout after the 2× volume screen <small>Exploratory · historical only</small></h2>
+    <p>{escape(str(report['stocks']))} stocks from {escape(str(report['start']))}. The screened version picks
+    at most one stock, then waits for the original opening range breakout. The independent comparison can
+    trade several stocks in a day.</p>{stats}<p>Screened mean · 95% interval in bp · {bounds}.
+    This comparison used previously examined data. Performance varies across baskets.</p></section>"""
+
+
+
+def edge_panel(report):
+    if not report:
+        return ""
+
+    def bp(v):
+        return "—" if v is None else f"{v:+.2f}"
+
+    rows = []
+    for basket in ("discovery", "replication", "confirmation", "recent", "holdout"):
+        if basket not in report:
+            continue
+        data = report[basket]
+        later = data["periods"].get("later")
+        if not later:
+            continue
+        group = f"{basket.capitalize()} · {len(data['files'])} stocks"
+        dates = f"{later['first']} – {later['last']}"
+        for key, title in (("reversal", "2×"), ("high_volume", "4×")):
+            r = later["rules"][key]
+            b = r["base"]
+            interval = r["block_95"]
+            bounds = " to ".join(bp(x) for x in interval["mean_bps"]) if interval else "—"
+            win = "—" if b["win_pct"] is None else f"{b['win_pct']:.2f}%"
+            rows.append([group, title, b["trades"], win, bp(b["mean_bps"]), bounds,
+                         bp(r["stress"]["mean_bps"]), bp(r["delayed"]["mean_bps"]), r["missing_base"], dates])
+    stats = table(["Basket", "Volume", "Trades", "Win rate", "Net bp", "95% interval", "Stress bp",
+                   "Late bp", "Missing", "Evaluation dates"], rows, "No evaluation dates supplied.")
+    return f"""<section><h2>Opening gap reversal <small>Research only · no orders</small></h2>
+    <p>One simulated trade per basket per day at most. The first five minutes must move against
+    a gap larger than 1% and smaller than 10%. Rank by volume relative to the prior 20 openings.</p>
+    {stats}<p>Average basis points per trade after hypothetical costs of 7 bp per side.
+    Stress doubles costs. Late entries wait five minutes. Missing outcomes are excluded.
+    The interval estimates uncertainty in the mean. Baskets can share dates.</p></section>"""
+
+
+
+def render(data, audit, report=None, volume_report=None, edge_report=None, benchmark=None):
     b = data["book"]
     nav = data["equity"]
     metrics = [("Paper equity", nav), ("Cash available", b["cash"]),
@@ -128,7 +188,7 @@ th,td{{padding:10px;border-bottom:1px solid #293b50}}code{{color:#d2e6ff}}.warn{
 </style><header><h1>Range / Paper desk</h1><span>Live orders disabled</span></header>
 <div class="bar"><strong id="state">{escape(data['status'])}</strong>
 <span>Worker heartbeat · {data['at'][:19].replace('T',' ')} IST</span></div>
-<div class="grid">{cards}</div>{research_panel(volume_report)}<div class="split">{orb_report(report) or activity(audit)}
+<div class="grid">{cards}</div>{edge_panel(edge_report)}{benchmark_panel(benchmark)}{research_panel(volume_report)}<div class="split">{orb_report(report) or activity(audit)}
 <section><h2>Connections</h2>{brokers}<p>Telegram <em>{'Configured' if data['telegram'] else 'Off'}</em></p>
 <p>Alerts queued <em>{data['pending']}</em></p>
 <p>Emergency stop from the repository folder</p><code>.venv/bin/python -m paper kill</code></section></div>

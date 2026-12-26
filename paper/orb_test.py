@@ -21,7 +21,7 @@ def costs(case):
     return dict(fee_bps=f, fixed_fee_paise=0, half_spread_bps=h, slippage_bps=s)
 
 
-def read_csv(path, symbol, *, with_volumes=False):
+def read_csv(path, symbol, *, with_volumes=False, retain_partial=False):
     sessions, volumes = defaultdict(dict), defaultdict(dict)
     bad, off = set(), 0
     with path.open(encoding="utf-8-sig", newline="") as f:
@@ -48,20 +48,22 @@ def read_csv(path, symbol, *, with_volumes=False):
                 volumes[day][m] = v
             except (ValueError, TypeError, OverflowError):
                 bad.add(day)
+    corrupt = bad.copy()
     for d, bars in sessions.items():
         if sorted(bars) != list(range(OPEN, 930, 5)):
             bad.add(d)
-    clean = {d: sessions[d] for d in sorted(sessions) if d not in bad}
+    clean = {d: sessions[d] for d in sorted(sessions) if d not in (corrupt if retain_partial else bad)}
     if with_volumes:
         return clean, sorted(bad), off, {d: volumes[d] for d in clean}
     return clean, sorted(bad), off
 
 
-def trade(bars, c, *, target_pct=150):
+def trade(bars, c, *, target_pct=150, entry_delay=0):
     sig = breakout(bars)
     if not sig:
         return None
-    start = sig["end"]
+    require(entry_delay in (0, 5), "unsupported entry delay")
+    start = sig["end"] + entry_delay
     side = sig["side"]
     pos = position(sig, bars[start][0], 1, c)
     entry = pos["entry"]
@@ -91,7 +93,7 @@ def trade(bars, c, *, target_pct=150):
     exit_px = execution(raw, -side, c)
     charges = fee(entry, c) + fee(exit_px, c)
     pnl = (exit_px - entry) * side - charges
-    return dict(direction="long" if side == 1 else "short", signal_close=start,
+    return dict(direction="long" if side == 1 else "short", signal_close=sig["end"],
                 entry_minute=start, entry_paise=entry, exit_bar=t, exit_paise=exit_px,
                 stop=pos["stop"], target_paise=pos["target2"]/2, reason=reason,
                 dual_touch=ambiguous, pnl_paise=pnl, fee_paise=charges, net_bps=pnl/entry*10000)
