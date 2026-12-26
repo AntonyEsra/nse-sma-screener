@@ -31,7 +31,7 @@ ISIN = {
     "HDFCBANK": "INE040A01034",
     "ICICIBANK": "INE090A01021",
     "AXISBANK": "INE238A01034",
-    "KOTAKBANK": "INE237A01028",
+    "KOTAKBANK": "INE237A01036",  # NSE/CML/72216, effective 2026-01-14
     "SBIN": "INE062A01020",
     "TCS": "INE467B01029",
     "INFY": "INE009A01021",
@@ -131,7 +131,7 @@ def safe_reason(exc):
         return "DNS lookup failed"
     if isinstance(exc,RateLimit):
         return "HTTP 429 after backoff"
-    if type(exc) is Blocked and (re.fullmatch(r"API returned HTTP [0-9]{3}",str(exc)) or
+    if type(exc) is Blocked and (re.fullmatch(r"API returned HTTP [0-9]{3}(?: UDAPI[0-9]{4,8})?",str(exc)) or
             str(exc) in {"missing time zone","out-of-window candle","invalid time or duplicate",
                          "invalid numeric data","bad OHLCV","no regular candles","excess invalid candles",
                          "history rejected","response too large","unsafe token permissions",
@@ -160,6 +160,7 @@ def download(root):
     cache = safe_folder(root/"months")
     require(set(ISIN) == set(sum(GROUPS.values(), [])) and len(set(ISIN.values())) == 30,
             "instrument configuration")
+    deferred = []
     for symbol in ["NIFTY", *ISIN]:
         key = INDEX if symbol == "NIFTY" else "NSE_EQ|"+ISIN[symbol]
         rows = []
@@ -167,6 +168,11 @@ def download(root):
             try:
                 batch = month_batch(cache,symbol,key,start,end)
             except Exception as exc:
+                if (symbol != "NIFTY" and type(exc) is Blocked and
+                        str(exc) in ("API returned HTTP 400 UDAPI100011", "no regular candles")):
+                    print(f"Deferred {symbol} at {start} ({safe_reason(exc)}). Continuing other downloads.",flush=True)
+                    deferred.append(symbol)
+                    break
                 print(f"Stopped at {symbol} {start} to {end} ({safe_reason(exc)})",flush=True)
                 raise
             rows.extend(batch)
@@ -175,6 +181,9 @@ def download(root):
                 save_csv(folder/(symbol+".csv"),rows)
                 print(symbol,end[:4],len(rows),"bars",flush=True)
                 rows = []
+    if deferred:
+        print("Incomplete basket. No expanded study run. Check:", ", ".join(deferred),flush=True)
+        raise Blocked("incomplete basket")
 
 
 def picks(ready, market, groups):

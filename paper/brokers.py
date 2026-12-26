@@ -24,6 +24,19 @@ def tls():
     return ssl.create_default_context(cafile=certifi.where())
 
 
+def history_error(response):
+    """Keep only a syntactically valid vendor code, never the response body."""
+    reason = "API returned HTTP 400"
+    try:
+        data = json.loads(response.read(16384))
+        code = data["errors"][0]["errorCode"]
+        if isinstance(code, str) and re.fullmatch(r"UDAPI[0-9]{4,8}", code):
+            return reason + " " + code
+    except (ValueError, TypeError, KeyError, IndexError, RecursionError):
+        pass
+    return reason
+
+
 def request(host, path, token, payload=None):
     # No redirects, no account access and no configurable order destinations.
     allowed = (host == "api.upstox.com" and path.startswith(("/v3/historical-candle/", "/v3/market-quote/quotes?"))
@@ -43,6 +56,8 @@ def request(host, path, token, payload=None):
         response = conn.getresponse()
         if response.status in (401, 403):
             raise Authentication("authorization rejected")
+        if response.status == 400 and host == "api.upstox.com" and path.startswith("/v3/historical-candle/"):
+            raise Blocked(history_error(response))
         require(response.status == 200, "API returned HTTP " + str(response.status))
         data = response.read(4_000_001)
         require(len(data) <= 4_000_000, "response too large")

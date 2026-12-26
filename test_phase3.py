@@ -112,3 +112,32 @@ class Phase3(unittest.TestCase):
             self.assertEqual(api.call_count,3)
         self.assertEqual(p.safe_reason(p.Blocked("dummy")),"Blocked")
         self.assertEqual(p.safe_reason(p.Blocked("API returned HTTP 400")),"API returned HTTP 400")
+
+    def test_kotak_current_key_and_safe_400(self):
+        with patch.object(p.service,"secret",return_value="dummy"), patch.object(
+                p.brokers,"request",return_value={"status":"success","data":{"candles":[
+                ["2022-01-03T09:15:00+05:30",100,101,99,100,1]]}}) as api:
+            p.request_month("NSE_EQ|"+p.ISIN["KOTAKBANK"],"2022-01-01","2022-01-31",[])
+            self.assertEqual(api.call_args.args[1],
+                "/v3/historical-candle/NSE_EQ%7CINE237A01036/minutes/5/2022-01-31/2022-01-01")
+        from io import BytesIO
+        response = BytesIO(b'{"errors":[{"errorCode":"UDAPI100011","message":"private"}]}')
+        self.assertEqual(p.safe_reason(p.Blocked(p.brokers.history_error(response))),
+                         "API returned HTTP 400 UDAPI100011")
+        for data in (b'{"errors":[{"errorCode":"private"}]}',b'bad',b'{"errors":[]}'):
+            self.assertEqual(p.brokers.history_error(BytesIO(data)),"API returned HTTP 400")
+
+    def test_deferred_symbol_blocks_incomplete_replay(self):
+        def read(cache,symbol,*args):
+            if symbol=="KOTAKBANK":
+                raise p.Blocked("API returned HTTP 400 UDAPI100011")
+            return []
+        with tempfile.TemporaryDirectory() as tmp, patch.object(p,"month_batch",side_effect=read) as batch, \
+                patch.object(p,"months",return_value=[("2022-01-01","2022-01-31")]),patch("builtins.print"):
+            with self.assertRaisesRegex(p.Blocked,"incomplete basket"):
+                p.download(Path(tmp))
+            self.assertEqual(batch.call_count,31)
+            batch.side_effect=p.brokers.Authentication("rejected")
+            with self.assertRaises(p.brokers.Authentication):
+                p.download(Path(tmp))
+            self.assertEqual(batch.call_count,32)
