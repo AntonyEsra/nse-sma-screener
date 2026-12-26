@@ -3,17 +3,20 @@ import argparse
 import calendar
 import fcntl
 import json
+import re
+import socket
 import time
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
+from screener import IST
 from statistics import median, mean
 from urllib.parse import quote
 
 from . import brokers, service
-from .engine import require
+from .engine import Blocked, require
 from .forward import RESEARCH
 from .phase2 import load, opening, features, signals, replay, stats
-from .upstox_data import END, fetch, retry, safe_folder, save_csv, validate_rows
+from .upstox_data import END, retry, safe_folder, save_csv, validate_rows
 
 # Historical EQ snapshot, same source revision as upstox_ids.py.
 GROUPS = {
@@ -66,11 +69,91 @@ def months():
             yield str(first), min(END, str(first.replace(day=calendar.monthrange(y,m)[1])))
 
 
-def index_rows(start, end):
+def clean_month(rows, start, end, audit):
+    """Only isolate bad slots. Never guess a timestamp or reconstruct prices."""
+    try:
+        return validate_rows(rows,start,end)
+    except Blocked:
+        pass
+    valid, ignored = {}, set()
+    for row in rows:
+        dt = datetime.fromisoformat(row[0])
+        require(dt.tzinfo is not None, "missing time zone")
+        dt = dt.astimezone(IST)
+        require(start <= str(dt.date()) <= end, "out-of-window candle")
+        if not 555 <= dt.hour*60+dt.minute < 930:
+            continue
+        slot = dt.replace(minute=dt.minute//5*5,second=0,microsecond=0).isoformat()
+        if slot in ignored:
+            continue
+        try:
+            bar = validate_rows([row],start,end)[0]
+            if slot in valid:
+                require(valid[slot]==bar, "conflicting duplicate")
+                audit.append([slot,"identical duplicate removed"])
+            valid[slot] = bar
+        except Blocked as exc:
+            ignored.add(slot)
+            valid.pop(slot,None)
+            audit.append([slot,str(exc)])
+    require(len(ignored)*100 <= len(valid)+len(ignored), "excess invalid candles")
+    return validate_rows(list(valid.values()),start,end)
+
+
+def request_month(key,start,end,audit):
+    require(key == INDEX or key in {"NSE_EQ|"+i for i in ISIN.values()}, "bad instrument")
     require(start <= end < str(service.now().date()), "incomplete dates")
-    path = f"/v3/historical-candle/{quote(INDEX,safe='')}/minutes/5/{end}/{start}"
-    data = brokers.request("api.upstox.com", path, service.secret("upstox"))
-    return validate_rows(data["data"]["candles"], start, end)
+    path = f"/v3/historical-candle/{quote(key,safe='')}/minutes/5/{end}/{start}"
+    for attempt in range(3):
+        try:
+            data = brokers.request("api.upstox.com",path,service.secret("upstox"))
+            break
+        except Blocked as exc:
+            if type(exc) is not Blocked or str(exc)!="API returned HTTP 429":
+                raise
+            if attempt==2:
+                raise RateLimit() from None
+            wait = (65,125)[attempt]
+            print(f"Upstox rate limit. Waiting {wait} seconds.",flush=True)
+            time.sleep(wait)
+    require(data.get("status")=="success","history rejected")
+    return clean_month(data["data"]["candles"],start,end,audit)
+
+
+class RateLimit(RuntimeError):
+    pass
+
+
+def safe_reason(exc):
+    if isinstance(exc, brokers.Authentication):
+        return "authentication unavailable or rejected"
+    if isinstance(exc,socket.gaierror):
+        return "DNS lookup failed"
+    if isinstance(exc,RateLimit):
+        return "HTTP 429 after backoff"
+    if type(exc) is Blocked and (re.fullmatch(r"API returned HTTP [0-9]{3}",str(exc)) or
+            str(exc) in {"missing time zone","out-of-window candle","invalid time or duplicate",
+                         "invalid numeric data","bad OHLCV","no regular candles","excess invalid candles",
+                         "history rejected","response too large","unsafe token permissions",
+                         "missing or invalid token","incomplete dates","unexpected link","bad instrument"}):
+        return str(exc)
+    return type(exc).__name__
+
+
+def month_batch(cache,symbol,key,start,end):
+    name = f"{symbol}-{ISIN.get(symbol,'index')}-{start}-{end}.json"
+    path = cache/name
+    require(not path.is_symlink(), "unexpected link")
+    if path.is_file():
+        return validate_rows(json.loads(path.read_text()),start,end)
+    time.sleep(.65)
+    audit = []
+    batch = retry(request_month,key,start,end,audit)
+    if audit:
+        service.write("phase3/quality-"+name,audit)
+        print(symbol,start,"candle exceptions",len(audit),audit[0][1],flush=True)
+    service.write(str(path.relative_to(service.HOME)),batch)
+    return batch
 
 
 def download(root):
@@ -81,16 +164,11 @@ def download(root):
         key = INDEX if symbol == "NIFTY" else "NSE_EQ|"+ISIN[symbol]
         rows = []
         for start,end in months():
-            name = f"{symbol}-{ISIN.get(symbol,'index')}-{start}-{end}.json"
-            path = cache/name
-            require(not path.is_symlink(), "unexpected link")
-            if path.is_file():
-                batch = validate_rows(json.loads(path.read_text()),start,end)
-            else:
-                time.sleep(.65)
-                batch = (retry(index_rows,start,end) if key == INDEX
-                         else retry(fetch,key,start,end))
-                service.write(str(path.relative_to(service.HOME)),batch)
+            try:
+                batch = month_batch(cache,symbol,key,start,end)
+            except Exception as exc:
+                print(f"Stopped at {symbol} {start} to {end} ({safe_reason(exc)})",flush=True)
+                raise
             rows.extend(batch)
             if end[5:7] == "12":
                 folder = safe_folder(root/end[:4])

@@ -57,13 +57,11 @@ class Phase3(unittest.TestCase):
             root = p.safe_folder(Path(tmp)/"test")
             batch = [["2022-12-01T09:15:00+05:30",100,101,99,100,10]]
             with patch.object(p,"months",return_value=[("2022-12-01","2022-12-31")]), \
-                    patch.object(p,"fetch",return_value=batch) as fetch, \
-                    patch.object(p,"index_rows",return_value=batch) as index, \
+                    patch.object(p,"request_month",return_value=batch) as fetch, \
                     patch.object(p.time,"sleep"), patch("builtins.print"):
                 p.download(root)
                 p.download(root)
-                self.assertEqual(fetch.call_count,30)
-                self.assertEqual(index.call_count,1)
+                self.assertEqual(fetch.call_count,31)
                 self.assertEqual(len(list((root/"2022").glob("*.csv"))),31)
 
     def test_prior_year_and_missing_exit(self):
@@ -84,3 +82,33 @@ class Phase3(unittest.TestCase):
             result = p.evaluate(root/"2026","ABC",2026,previous=root/"2025")
             self.assertEqual(result["audit"]["complete"],1)
             self.assertIsNone(result["rows"]["long_first"][0]["gross"])
+
+    def test_duplicate_and_bad_slots(self):
+        start,end = "2024-06-01","2024-06-30"
+        rows = [[f"2024-06-{d:02d}T{m//60:02d}:{m%60:02d}:00+05:30",100,101,99,100,1]
+                for d in range(3,9) for m in range(555,930,5)]
+        extra = [rows[0],rows[1][:-1]+[2],rows[1],rows[2][:2]+[0,99,100,1]]
+        audit = []
+        clean = p.clean_month(rows+extra,start,end,audit)
+        self.assertEqual(clean,[rows[0]]+rows[3:])
+        self.assertEqual(len(audit),3)
+        with self.assertRaises(p.Blocked):
+            p.clean_month(rows[:3]+extra,start,end,[])
+        with self.assertRaises(p.Blocked):
+            p.clean_month(rows+[["2024-07-01T09:15:00+05:30",100,101,99,100,1]],start,end,[])
+
+    def test_http_backoff_and_redaction(self):
+        row = ["2024-06-03T09:15:00+05:30",100,101,99,100,1]
+        key = "NSE_EQ|"+p.ISIN["HDFCBANK"]
+        with patch.object(p.service,"secret",return_value="dummy"), patch.object(
+                p.brokers,"request") as api, patch.object(p.time,"sleep") as sleep, patch("builtins.print"):
+            api.side_effect = [p.Blocked("API returned HTTP 429"),{"status":"success","data":{"candles":[row]}}]
+            self.assertEqual(p.request_month(key,"2024-06-01","2024-06-30",[]),[row])
+            sleep.assert_called_once_with(65)
+            self.assertIn("NSE_EQ%7CINE040A01034/minutes/5/2024-06-30/2024-06-01",api.call_args.args[1])
+            api.side_effect = p.brokers.Authentication("dummy")
+            with self.assertRaises(p.brokers.Authentication):
+                p.retry(p.request_month,key,"2024-06-01","2024-06-30",[])
+            self.assertEqual(api.call_count,3)
+        self.assertEqual(p.safe_reason(p.Blocked("dummy")),"Blocked")
+        self.assertEqual(p.safe_reason(p.Blocked("API returned HTTP 400")),"API returned HTTP 400")
