@@ -6,7 +6,7 @@ For five-minute opening range research, use the [ORB guide](ORB.md) and the init
 
 See the [relative volume study](VOLUME.md) for the optional volume-confirmed paper profile and historical comparisons.
 
-See the [opening gap reversal research](EDGE.md) for the offline basket replay. It cannot be approved as a worker strategy.
+See the [opening gap reversal research](EDGE.md) for the offline basket replay. The separate [paper adapter and fresh-data report](FORWARD.md) use a new, approval-gated plan for the 2× rule.
 
 ## Start and stop
 
@@ -14,7 +14,7 @@ Use Python 3.13 on macOS. From the checkout root, run the following once on a ne
 
     python3 -m venv .venv
     .venv/bin/python -m pip install -r paper/requirements.txt
-    .venv/bin/python -m unittest -v test_screener test_paper test_orb test_volume test_edge
+    .venv/bin/python -m unittest -v test_screener test_paper test_orb test_volume test_edge test_gap
     .venv/bin/python -m paper.launch install
     .venv/bin/python -m paper status
 

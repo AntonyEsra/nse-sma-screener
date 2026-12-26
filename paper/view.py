@@ -88,6 +88,43 @@ def research_panel(report):
     Each stock is tested independently. Smaller targets use a fraction of the opening range.</p></section>"""
 
 
+def forward_panel(report):
+    if not report:
+        return ""
+    study = report["relaxed"]
+    strict = report["strict"]
+    dates = report["complete_basket_dates"]
+    count = len(report["eligible_symbols"])
+    stocks = len(report["audit"])
+
+    def fmt(x):
+        return "—" if x is None else f"{x:+.2f}"
+
+    rows = []
+    for key, label in [("reversal", "2× reversal"), ("high_volume", "4× reversal"),
+                       ("gap_only", "Price only"), ("no_floor", "Volume rank only"),
+                       ("impulse", "4× momentum")]:
+        stats = study["rules"][key]
+        b = stats["base"]
+        bounds = stats["block_95"]
+        ci = " to ".join(fmt(x) for x in bounds["mean_bps"]) if bounds else "—"
+        rows.append([label, b["trades"], b["wins"], fmt(b["mean_bps"]), ci,
+                     fmt(stats["stress"]["mean_bps"]), fmt(stats["delayed"]["mean_bps"]),
+                     stats["missing_base"]])
+    body = table(["Available stocks only", "Trades", "Wins", "Net bp", "95% interval", "Stress bp",
+                  "Delayed bp", "Missing"], rows, "No signals in period.")
+    return f"""<section><h2>New historical sample <small>Research only · no broker fills</small></h2>
+    <p>{escape(str(study['first']))} – {escape(str(study['last']))} · {stocks} stocks · {count} evaluation dates</p>
+    <p><strong>Complete basket</strong> · {int(dates)} eligible dates · {int(strict["trades"])} trades ·
+    {fmt(strict["mean_bps"])} bp per trade. The paper worker requires all approved names and 20 consecutive
+    valid reference sessions per stock.</p>
+    <p class="warn">Diagnostic only. The table below allows a changing subset and skips unavailable histories.
+    Its returns cannot be attributed to the complete basket.</p>
+    {body}<p>Assumed 7 bp per side. Stress doubles costs. Delayed entries wait five minutes.
+    Missing outcomes are excluded. Positive results can be sensitive to incomplete prices.</p></section>"""
+
+
+
 def benchmark_panel(report):
     if not report:
         return ""
@@ -148,7 +185,7 @@ def edge_panel(report):
 
 
 
-def render(data, audit, report=None, volume_report=None, edge_report=None, benchmark=None):
+def render(data, audit, report=None, volume_report=None, edge_report=None, benchmark=None, fresh=None):
     b = data["book"]
     nav = data["equity"]
     metrics = [("Paper equity", nav), ("Cash available", b["cash"]),
@@ -188,7 +225,7 @@ th,td{{padding:10px;border-bottom:1px solid #293b50}}code{{color:#d2e6ff}}.warn{
 </style><header><h1>Range / Paper desk</h1><span>Live orders disabled</span></header>
 <div class="bar"><strong id="state">{escape(data['status'])}</strong>
 <span>Worker heartbeat · {data['at'][:19].replace('T',' ')} IST</span></div>
-<div class="grid">{cards}</div>{edge_panel(edge_report)}{benchmark_panel(benchmark)}{research_panel(volume_report)}<div class="split">{orb_report(report) or activity(audit)}
+<div class="grid">{cards}</div>{forward_panel(fresh)}{edge_panel(edge_report)}{benchmark_panel(benchmark)}{research_panel(volume_report)}<div class="split">{orb_report(report) or activity(audit)}
 <section><h2>Connections</h2>{brokers}<p>Telegram <em>{'Configured' if data['telegram'] else 'Off'}</em></p>
 <p>Alerts queued <em>{data['pending']}</em></p>
 <p>Emergency stop from the repository folder</p><code>.venv/bin/python -m paper kill</code></section></div>

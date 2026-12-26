@@ -39,7 +39,7 @@ fee_bps fixed_fee_paise slippage_bps max_age_seconds""".split())
 
 
 def validate(c):
-    if isinstance(c, dict) and c.get("strategy") in ("orb", "orb_volume_v1"):
+    if isinstance(c, dict) and c.get("strategy") in ("orb", "orb_volume_v1", "gap_reversal_2x_v1"):
         from .orb import validate_orb
         return validate_orb(c)
     require(type(c) is dict and set(c) == FIELDS, "missing or unsupported setting")

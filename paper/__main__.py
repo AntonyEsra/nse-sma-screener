@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import brokers, orb, volume, service as svc
+from . import brokers, gap, orb, volume, service as svc
 from .engine import Blocked, FIELDS, fingerprint, require, validate
 from .replay import audit, replay
 
@@ -18,7 +18,7 @@ def main():
     svc.prepare()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ["run", "kill", "resume", "status", "init", "init-orb", "init-volume", "check", "history"]:
+    for name in ["run", "kill", "resume", "status", "init", "init-orb", "init-volume", "init-gap", "check", "history"]:
         sub.add_parser(name)
     sub.add_parser("approve-paper").add_argument("digest")
     sub.add_parser("token").add_argument("name", choices=["upstox", "indmoney", "sandbox", "telegram", "chat"])
@@ -52,6 +52,12 @@ def main():
         value = getpass.getpass("Enter private value locally (hidden) > ").strip()
         require(bool(value) and not any(ch.isspace() for ch in value), "invalid value")
         svc.write(args.name + ".token", value)
+    elif cmd == "init-gap":
+        blank = dict.fromkeys(sorted(orb.FIELDS | {"symbols"}))
+        blank.update(mode="paper", strategy=gap.PROFILE)
+        with (svc.HOME / "gap-plan.json").open("x") as f:
+            json.dump(blank, f, indent=2)
+        print("Blank .paper/gap-plan.json created. No active plan or approval changed.")
     elif cmd in ("init", "init-orb", "init-volume"):
         blank = dict.fromkeys(sorted(orb.FIELDS if cmd != "init" else FIELDS))
         blank["mode"] = "paper"
@@ -76,7 +82,7 @@ def main():
         print({k: v for k, v in report.items() if k != "counts"})
     elif cmd in ("history", "backtest"):
         c = validate(svc.read("plan.json"))
-        require(c.get("strategy") not in ("orb",volume.PROFILE), "Use paper.orb_test for intraday data")
+        require(c.get("strategy") not in ("orb",volume.PROFILE,gap.PROFILE), "Use paper.orb_test for intraday data")
         if cmd == "history":
             days = [d for d in c["sessions"] if d < str(svc.now().date())]
             require(days, "no completed history")

@@ -177,6 +177,7 @@ def intraday(c, token, day, completed_through):
         rows = [(datetime.fromtimestamp(b["ts"], IST), [b[k] for k in ("o","h","l","c")]+[b.get("v")])
                 for b in data["data"][key]["candles"]]
     from .volume import PROFILE, quantity
+    with_volume = c.get("strategy") in (PROFILE, "gap_reversal_2x_v1")
     bars, volumes = {}, {}
     for dt, values in rows:
         require(dt.tzinfo is not None, "missing offset")
@@ -186,13 +187,13 @@ def intraday(c, token, day, completed_through):
             continue
         require(m % 5 == dt.second == dt.microsecond == 0 and m not in bars, "invalid candle time")
         o,h,l,close = map(paise, values[:4])
-        if c.get("strategy") == PROFILE:
+        if with_volume:
             require(len(values) == 5, "missing signal volume")
             volumes[m] = quantity(values[4])
         require(l <= min(o,close) <= max(o,close) <= h, "bad candle")
         bars[m] = [o,h,l,close]
     require(sorted(bars) == list(range(OPEN, completed_through, 5)), "intraday history gap")
-    return (bars, volumes) if c.get("strategy") == PROFILE else bars
+    return (bars, volumes) if with_volume else bars
 
 
 def historical_five(broker, key, token, start, end):

@@ -13,7 +13,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from screener import IST
-from . import brokers, orb, volume
+from . import brokers, gap, orb, volume
 from .engine import Blocked, Ledger, equity, fingerprint, require, simulate, validate
 from .replay import decisions
 from .view import render
@@ -79,7 +79,7 @@ def approved():
 def check_session(c, at):
     day = str(at.date())
     require(day in c["sessions"] and clock(9, 15) <= at.time() < clock(15, 30), "Session closed")
-    if c.get("strategy") == volume.PROFILE:
+    if c.get("strategy") in (volume.PROFILE, gap.PROFILE):
         i = c["sessions"].index(day)
         require(i >= volume.LOOKBACK, "Volume warmup incomplete")
         return day, c["sessions"][i-volume.LOOKBACK:i]
@@ -94,9 +94,11 @@ class Worker:
     def __init__(self, ledger):
         self.ledger = ledger
         self.reference = self.cache_key = self.feed = self.signals = self.bar_end = None
+        self.prefixes, self.ready_ms = {}, None
 
     def disconnect(self):
         feed, self.feed = self.feed, None
+        self.prefixes, self.ready_ms = {}, None
         self.reference = self.cache_key = self.signals = self.bar_end = None
         if feed:
             try:
@@ -109,17 +111,26 @@ class Worker:
         c = approved()
         at = now()
         day, days = check_session(c, at)
+        use_gap = c.get("strategy") == gap.PROFILE
         use_volume = c.get("strategy") == volume.PROFILE
         is_orb = use_volume or c.get("strategy") == "orb"
         token = secret(c["broker"])
         key = (fingerprint(c), day, hashlib.sha256(token.encode()).digest())
         if key != self.cache_key:
             self.disconnect()
-            if not is_orb:
+            if not (is_orb or use_gap):
                 bars = brokers.read_history(c, token, days)
                 self.signals = decisions(c, days, bars)
             self.cache_key = key
-        if is_orb:
+        keys = c["instruments"]
+        if use_gap:
+            book = self.ledger.read()
+            require(book["profile"] in (None, key[0]), "different plan requires separate ledger")
+            selected, status = gap.gate(self, c, book, day, days, token, at, now)
+            if status:
+                return status
+            keys = [selected]
+        elif is_orb:
             end = orb.minute(at) // 5 * 5
             b = self.ledger.read()
             if b["positions"] and b["day"] != day:
@@ -144,17 +155,23 @@ class Worker:
                 self.bar_end = end
         if c["broker"] == "indmoney":
             if not self.feed:
-                self.feed = brokers.IndFeed(c["instruments"], token)
+                self.feed = brokers.IndFeed(keys, token)
             prices, stamps = self.feed.snapshot()
         else:
-            prices, stamps = brokers.upstox(c["instruments"], token)
+            prices, stamps = brokers.upstox(keys, token)
 
         def commit(book):
             require(approved() == c and secret(c["broker"]) == token, "Plan or token changed")
             at = now()
             require(check_session(c, at)[0] == day, "Session changed")
-            if is_orb:
-                instrument = c["instruments"][0]
+            if is_orb or use_gap:
+                instrument = keys[0]
+                if use_gap:
+                    if book["positions"]:
+                        require(instrument in book["positions"], "selected stock changed")
+                    elif not self.signals or stamps[instrument] <= self.ready_ms:
+                        require(not book["killed"], "Emergency stop")
+                        return []
                 return orb.paper_tick(c, book, day, prices[instrument], stamps[instrument], at, self.signals)
             return simulate(c, book, day, prices, self.signals, stamps, int(at.timestamp() * 1000))
 
@@ -200,7 +217,8 @@ def publish(ledger, status):
         extra = read("volume-report.json") if (HOME / "volume-report.json").exists() else None
         edge = read("edge-report.json") if (HOME / "edge-report.json").exists() else None
         bench = read("benchmark-report.json") if (HOME / "benchmark-report.json").exists() else None
-        html = render(data, audit, report, extra, edge, bench)
+        fresh = read("forward-report.json") if (HOME / "forward-report.json").exists() else None
+        html = render(data, audit, report, extra, edge, bench, fresh)
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
         LOG.warning("Research panel unavailable")
         html = render(data, audit, report)
@@ -233,6 +251,8 @@ def run():
                     retry = time.monotonic() + 10
                 else:
                     retry = time.monotonic() + (0 if worker.feed else 3)
+                    if status in ("Checking basket openings", "Loading prior sessions"):
+                        retry = time.monotonic() + .55
             except Exception as exc:
                 worker.disconnect()
                 if isinstance(exc, brokers.Authentication):
