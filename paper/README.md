@@ -87,3 +87,9 @@ The package cannot place real trades. An independent implementation and review w
 - [SEBI retail algorithmic trading framework](https://www.sebi.gov.in/legal/circulars/feb-2025/safer-participation-of-retail-investors-in-algorithmic-trading_91614.html) and [NSE FAQ](https://nsearchives.nseindia.com/web/sites/default/files/inline-files/FAQ_Retail%20Algo_03112025_NSE.pdf)
 - Upstox [authentication](https://upstox.com/developer/api-documentation/authentication/), [V3 quotes](https://upstox.com/developer/api-documentation/get-full-market-quote-v3/), [historical candles](https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/) and [sandbox](https://upstox.com/developer/api-documentation/sandbox/)
 - INDmoney [access and environment](https://api-docs.indstocks.com/faq/), [WebSocket](https://api-docs.indstocks.com/Websockets/), [candles](https://api-docs.indstocks.com/historicalData/) and [IP requirements](https://api-docs.indstocks.com/Users/)
+
+### Upstox historical validation
+
+From the repository root use `.venv/bin/python -m paper token upstox` at the hidden local prompt, then `.venv/bin/python -m paper.upstox_data`. This reads market history only. A fallback to historical identifiers does not confirm current listing status. Keep all downloads and reports under the ignored .paper directory. Run `.venv/bin/python -m paper.upstox_review` offline to rebuild upstox-report.json and upstox-trades.json. Public comparisons require matching CSVs in ../work/forward26.
+
+Read complete_basket_dates before interpreting returns. Zero eligible dates means no strict test. The changing subset and independent per-stock breakouts are diagnostics only. Review zero-volume intervals and exchange auction schedules before assuming a 15:15 fill. The later window starts September 25, 2026 and overlaps the full sample. Reusing it to select parameters invalidates it as a fresh holdout. Nothing here enables orders or changes operational risk limits.
